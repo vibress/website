@@ -104,12 +104,20 @@ def verify_page(page, origin, prefix, lang, scheme, width, output, capture):
                 const label = link.querySelector('.resource-label');
                 const arrow = link.querySelector('[aria-hidden="true"]');
                 if (!label || !arrow) return [link.textContent];
-                const inside = (rect, outer) => rect.left >= outer.left - 1 && rect.right <= outer.right + 1;
+                const inside = (rect, outer) => rect.left >= outer.left - 1 &&
+                    rect.right <= outer.right + 1 && rect.top >= outer.top - 1 && rect.bottom <= outer.bottom + 1;
                 const text = label.getBoundingClientRect(), icon = arrow.getBoundingClientRect();
-                const separated = text.right <= icon.left + 1 || icon.right <= text.left + 1;
+                const vertical = matchMedia('(max-width: 23rem)').matches;
+                const separated = vertical ? text.bottom <= icon.top + 1 :
+                    (text.right <= icon.left + 1 || icon.right <= text.left + 1);
                 return inside(bounds, container) && inside(text, bounds) &&
-                    inside(icon, bounds) && separated && label.scrollWidth <= label.clientWidth + 1
-                    ? [] : [link.textContent];
+                    inside(icon, bounds) && text.width > 0 && text.height > 0 &&
+                    icon.width > 0 && icon.height > 0 && separated &&
+                    link.scrollWidth <= link.clientWidth + 1 &&
+                    label.scrollWidth <= label.clientWidth + 1
+                    ? [] : [{label: link.textContent, bounds: bounds.toJSON(),
+                        container: container.toJSON(), text: text.toJSON(), icon: icon.toJSON(),
+                        linkDisplay: getComputedStyle(link).display, vertical}];
             });
         }""")
         check(not resource_overflow, f"Resource link overflow at {lang} {scheme} {width}: {resource_overflow}")
