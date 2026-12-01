@@ -44,9 +44,11 @@ For deployment, a static host may serve the staged directory. GitHub Pages
 is a proposed option; prefer a reviewed workflow deploying only the staged
 artifact from the protected accepted source, not the full repository root.
 See [GitHub Pages publishing source](https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site).
-No deploy job or Pages write permission is enabled here. The owner must
-select hosting, verify its domain and TLS settings, and approve publication. No Pages deployment, custom domain
-or automatic publishing is configured. Product readiness and release claims
+A manual Pages workflow is prepared but disabled until the owner configures
+and verifies the protection settings and activates the repository variable.
+See [website launch runbook](docs/LAUNCH.md). No Pages settings, domain or
+publication have been activated. No Pages deployment or custom domain is active, and no automatic publishing
+is configured. Product readiness and release claims
 must follow the source repositories; do not add unverified installer commands.
 
 ## Brand assets
