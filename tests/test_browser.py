@@ -22,13 +22,28 @@ def check(condition, message):
         raise AssertionError(message)
 
 
+def wait_for_render(page):
+    page.wait_for_load_state("load")
+    check(page.evaluate("""() => [...document.styleSheets].some(s => s.href && s.href.endsWith('/assets/site.css'))"""),
+          "Site stylesheet not loaded")
+    page.evaluate("""async () => {
+        await document.fonts.ready;
+        await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    }""")
+
+
 def check_layout(page, width):
     metrics = page.evaluate("""() => ({
         viewport: document.documentElement.clientWidth,
         scroll: document.documentElement.scrollWidth,
         outside: [...document.querySelectorAll('h1,h2,h3,a:not(.skip),.project,.hero-mark,.resource-label,.resource-links a > [aria-hidden="true"]')]
-          .filter(e => { const r=e.getBoundingClientRect(); return r.width && (r.left < -1 || r.right > document.documentElement.clientWidth+1); })
-          .map(e => e.textContent.trim().slice(0,80))
+          .filter(e => [...e.getClientRects()].some(r => r.width && (r.left < -1 || r.right > document.documentElement.clientWidth+1)))
+          .map(e => ({text: e.textContent.trim().slice(0,80), rect: e.getBoundingClientRect().toJSON(),
+                     display: getComputedStyle(e).display})),
+        resourceSection: document.querySelector('.resources').getBoundingClientRect().toJSON(),
+        resourceList: document.querySelector('.resource-links').getBoundingClientRect().toJSON(),
+        resourceDisplay: getComputedStyle(document.querySelector('.resources')).display,
+        rootFont: getComputedStyle(document.documentElement).fontSize
     })""")
     check(metrics["scroll"] <= metrics["viewport"] + 1 and not metrics["outside"],
           f"Horizontal overflow at {width}: {metrics}")
@@ -66,6 +81,7 @@ def verify_page(page, origin, prefix, lang, scheme, width, output, capture):
     url = origin + prefix + suffix
     response = page.goto(url, wait_until="load")
     check(response and response.status == 200, f"Page load failed: {url}")
+    wait_for_render(page)
     check(page.locator("html").get_attribute("lang") == lang, "Wrong language")
     direction = "rtl" if lang == "ar" else "ltr"
     check(page.locator("html").get_attribute("dir") == direction, "Wrong direction")
@@ -84,16 +100,24 @@ def verify_page(page, origin, prefix, lang, scheme, width, output, capture):
     check(page.evaluate("document.activeElement.id") == "main", "Skip link did not focus main")
     page.goto(url, wait_until="load")
     page.locator(".language").click()
+    wait_for_render(page)
     other = "en" if lang == "ar" else "ar"
     check(page.locator("html").get_attribute("lang") == other, "Language navigation failed")
     check(urlsplit(page.url).path == prefix + ("ar/" if other == "ar" else ""), "Language switch left site prefix")
     page.locator(".language").click()
+    wait_for_render(page)
     check(urlsplit(page.url).path == prefix + suffix, "Language return failed")
+    check(page.locator("html").get_attribute("lang") == lang, "Return language mismatch")
+    check_layout(page, width)
     if capture:
         page.screenshot(path=str(output / f"{lang}-{scheme}-{width}.png"), full_page=True, animations="disabled")
     if width in (320, 1440):
         # Enlarged root text approximates a text-size stress test, not browser zoom.
+        initial_font = page.evaluate("parseFloat(getComputedStyle(document.documentElement).fontSize)")
         page.add_style_tag(content="html {font-size: 200% !important}")
+        wait_for_render(page)
+        check(page.evaluate("parseFloat(getComputedStyle(document.documentElement).fontSize)") >= initial_font * 1.99,
+              "Text enlargement did not take effect")
         check_layout(page, width)
         # Regression: the resource links must remain inside their own grid
         # at enlarged text sizes in both directions; text and arrow must fit.
@@ -106,18 +130,19 @@ def verify_page(page, origin, prefix, lang, scheme, width, output, capture):
                 if (!label || !arrow) return [link.textContent];
                 const inside = (rect, outer) => rect.left >= outer.left - 1 &&
                     rect.right <= outer.right + 1 && rect.top >= outer.top - 1 && rect.bottom <= outer.bottom + 1;
-                const text = label.getBoundingClientRect(), icon = arrow.getBoundingClientRect();
-                const vertical = matchMedia('(max-width: 23rem)').matches;
-                const separated = vertical ? text.bottom <= icon.top + 1 :
-                    (text.right <= icon.left + 1 || icon.right <= text.left + 1);
-                return inside(bounds, container) && inside(text, bounds) &&
-                    inside(icon, bounds) && text.width > 0 && text.height > 0 &&
-                    icon.width > 0 && icon.height > 0 && separated &&
-                    link.scrollWidth <= link.clientWidth + 1 &&
-                    label.scrollWidth <= label.clientWidth + 1
+                // Inline text may wrap into multiple line boxes. Check the actual
+                // fragments, not a union rectangle that also covers blank space.
+                const text = [...label.getClientRects()].filter(r=>r.width>0 && r.height>0);
+                const icon = [...arrow.getClientRects()].filter(r=>r.width>0 && r.height>0);
+                const overlaps = (x,y) => Math.min(x.right,y.right)-Math.max(x.left,y.left)>1 &&
+                    Math.min(x.bottom,y.bottom)-Math.max(x.top,y.top)>1;
+                return inside(bounds, container) && text.length>0 && icon.length>0 &&
+                    [...text,...icon].every(r=>inside(r,bounds)) &&
+                    !text.some(x=>icon.some(y=>overlaps(x,y))) &&
+                    link.scrollWidth <= link.clientWidth + 1
                     ? [] : [{label: link.textContent, bounds: bounds.toJSON(),
-                        container: container.toJSON(), text: text.toJSON(), icon: icon.toJSON(),
-                        linkDisplay: getComputedStyle(link).display, vertical}];
+                        container: container.toJSON(), text: text.map(r=>r.toJSON()),
+                        icon: icon.map(r=>r.toJSON()), linkDisplay: getComputedStyle(link).display}];
             });
         }""")
         check(not resource_overflow, f"Resource link overflow at {lang} {scheme} {width}: {resource_overflow}")

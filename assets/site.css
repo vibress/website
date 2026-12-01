@@ -54,25 +54,20 @@ h2 { font-size: clamp(1.8rem,4vw,3.2rem); line-height: 1.2; letter-spacing: -.04
 .project p:not(.type) { color: var(--muted); }
 .project a { margin-block-start: auto; min-block-size: 44px; padding-block: .6rem; font-weight: 600; }
 .resources { border-block-start: 1px solid var(--line); display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 2rem; }
-.resources > * { min-inline-size: 0; max-inline-size: 100%; }
-.resource-links { display: grid; grid-template-columns: minmax(0,1fr); min-inline-size: 0; inline-size: 100%; max-inline-size: 100%; }
-.resource-links a { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: .5rem; align-items: center; min-inline-size: 0; inline-size: 100%; max-inline-size: 100%; min-block-size: 48px; padding-block: .65rem; border-block-end: 1px solid var(--line); }
-.resource-label { min-inline-size: 0; overflow-wrap: anywhere; }
-.resource-links a > [aria-hidden="true"] { justify-self: end; }
+.resources > * { min-inline-size: 0; }
+.resource-links { min-inline-size: 0; }
+.resource-links a { display: block; min-inline-size: 0; min-block-size: 48px; padding-block: .65rem; border-block-end: 1px solid var(--line); overflow-wrap: anywhere; }
+.resource-links a > [aria-hidden="true"] { margin-inline-start: .35em; }
 .footer a { min-block-size: 44px; display: inline-flex; align-items: center; }
 .footer { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 1rem; border-block-start: 1px solid var(--line); padding-block: 2rem; color: var(--muted); font-size: .9rem; }
 @media (max-width: 48rem) {
-  .hero,.resources { grid-template-columns: minmax(0,1fr); }
+  .hero { grid-template-columns: minmax(0,1fr); }
+  .resources { display: block; }
+  .resource-links { margin-block-start: 2rem; }
   .hero-mark { max-inline-size: 22rem; inline-size: 100%; }
   .projects { grid-template-columns: minmax(0,1fr); }
 }
 @media (max-width: 23rem) {
   nav { gap: .25rem .85rem; }
   .actions { flex-direction: column; align-items: stretch; }
-  /* At narrow widths, avoid competing intrinsic inline tracks when text grows.
-     Keep the label and decorative arrow visible in normal block flow. */
-  .resource-links { display: block; }
-  .resource-links a { display: block; }
-  .resource-label { display: block; max-inline-size: 100%; }
-  .resource-links a > [aria-hidden="true"] { display: block; inline-size: max-content; max-inline-size: 100%; }
 }
