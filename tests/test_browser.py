@@ -26,7 +26,7 @@ def check_layout(page, width):
     metrics = page.evaluate("""() => ({
         viewport: document.documentElement.clientWidth,
         scroll: document.documentElement.scrollWidth,
-        outside: [...document.querySelectorAll('h1,h2,h3,a:not(.skip),.project,.hero-mark')]
+        outside: [...document.querySelectorAll('h1,h2,h3,a:not(.skip),.project,.hero-mark,.resource-label,.resource-links a > [aria-hidden="true"]')]
           .filter(e => { const r=e.getBoundingClientRect(); return r.width && (r.left < -1 || r.right > document.documentElement.clientWidth+1); })
           .map(e => e.textContent.trim().slice(0,80))
     })""")
@@ -95,6 +95,24 @@ def verify_page(page, origin, prefix, lang, scheme, width, output, capture):
         # Enlarged root text approximates a text-size stress test, not browser zoom.
         page.add_style_tag(content="html {font-size: 200% !important}")
         check_layout(page, width)
+        # Regression: the resource links must remain inside their own grid
+        # at enlarged text sizes in both directions; text and arrow must fit.
+        resource_overflow = page.evaluate("""() => {
+            const container = document.querySelector('.resource-links').getBoundingClientRect();
+            return [...document.querySelectorAll('.resource-links a')].flatMap(link => {
+                const bounds = link.getBoundingClientRect();
+                const label = link.querySelector('.resource-label');
+                const arrow = link.querySelector('[aria-hidden="true"]');
+                if (!label || !arrow) return [link.textContent];
+                const inside = (rect, outer) => rect.left >= outer.left - 1 && rect.right <= outer.right + 1;
+                const text = label.getBoundingClientRect(), icon = arrow.getBoundingClientRect();
+                const separated = text.right <= icon.left + 1 || icon.right <= text.left + 1;
+                return inside(bounds, container) && inside(text, bounds) &&
+                    inside(icon, bounds) && separated && label.scrollWidth <= label.clientWidth + 1
+                    ? [] : [link.textContent];
+            });
+        }""")
+        check(not resource_overflow, f"Resource link overflow at {lang} {scheme} {width}: {resource_overflow}")
     print(f"PASS {prefix} {lang} {scheme} {width}px")
 
 

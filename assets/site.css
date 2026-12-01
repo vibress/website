@@ -54,8 +54,11 @@ h2 { font-size: clamp(1.8rem,4vw,3.2rem); line-height: 1.2; letter-spacing: -.04
 .project p:not(.type) { color: var(--muted); }
 .project a { margin-block-start: auto; min-block-size: 44px; padding-block: .6rem; font-weight: 600; }
 .resources { border-block-start: 1px solid var(--line); display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 2rem; }
-.resource-links { display: grid; min-inline-size: 0; }
-.resource-links a { display: flex; gap: 1rem; align-items: center; justify-content: space-between; min-block-size: 48px; padding-block: .65rem; border-block-end: 1px solid var(--line); }
+.resources > * { min-inline-size: 0; }
+.resource-links { display: grid; grid-template-columns: minmax(0,1fr); min-inline-size: 0; }
+.resource-links a { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: .5rem; align-items: center; min-inline-size: 0; min-block-size: 48px; padding-block: .65rem; border-block-end: 1px solid var(--line); }
+.resource-label { min-inline-size: 0; overflow-wrap: anywhere; }
+.resource-links a > [aria-hidden="true"] { justify-self: end; }
 .footer a { min-block-size: 44px; display: inline-flex; align-items: center; }
 .footer { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 1rem; border-block-start: 1px solid var(--line); padding-block: 2rem; color: var(--muted); font-size: .9rem; }
 @media (max-width: 48rem) {
