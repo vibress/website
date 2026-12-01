@@ -101,8 +101,11 @@ def verify_page(page, origin, prefix, lang, scheme, width, output, capture):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--screenshots", type=Path, required=True)
+    parser.add_argument("--engine", choices=("chromium", "firefox", "webkit"), default="chromium")
     parser.add_argument("--chrome-path", help="Optional local Chromium executable")
     args = parser.parse_args()
+    if args.chrome_path and args.engine != "chromium":
+        parser.error("--chrome-path is only valid for chromium")
     output = args.screenshots.resolve()
     output.mkdir(parents=True, exist_ok=False)
     with tempfile.TemporaryDirectory() as temp:
@@ -119,10 +122,12 @@ def main():
         worker.start()
         try:
             with sync_playwright() as playwright:
-                options = {"executable_path": args.chrome_path} if args.chrome_path else {"channel": "chrome"}
-                browser = playwright.chromium.launch(**options, headless=True)
+                options = {}
+                if args.engine == "chromium":
+                    options = {"executable_path": args.chrome_path} if args.chrome_path else {"channel": "chrome"}
+                browser = getattr(playwright, args.engine).launch(**options, headless=True)
                 try:
-                    print("Browser:", browser.version)
+                    print("Browser:", args.engine, browser.version)
                     for prefix in ("/", "/website/"):
                         for lang in ("en", "ar"):
                             for scheme in ("light", "dark"):
