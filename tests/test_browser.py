@@ -1,0 +1,157 @@
+"""Browser QA against the staged, dependency-free site at / and /website/."""
+import argparse
+from functools import partial
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+import shutil
+import tempfile
+import threading
+from urllib.parse import urlsplit
+
+from playwright.sync_api import sync_playwright
+from stage_site import PUBLIC_FILES, stage_site
+
+
+class QuietHandler(SimpleHTTPRequestHandler):
+    def log_message(self, *_):
+        pass
+
+
+def check(condition, message):
+    if not condition:
+        raise AssertionError(message)
+
+
+def check_layout(page, width):
+    metrics = page.evaluate("""() => ({
+        viewport: document.documentElement.clientWidth,
+        scroll: document.documentElement.scrollWidth,
+        outside: [...document.querySelectorAll('h1,h2,h3,a:not(.skip),.project,.hero-mark')]
+          .filter(e => { const r=e.getBoundingClientRect(); return r.width && (r.left < -1 || r.right > document.documentElement.clientWidth+1); })
+          .map(e => e.textContent.trim().slice(0,80))
+    })""")
+    check(metrics["scroll"] <= metrics["viewport"] + 1 and not metrics["outside"],
+          f"Horizontal overflow at {width}: {metrics}")
+
+
+def contrast_checks(page):
+    failures = page.evaluate("""() => {
+        const rgb = s => (s.match(/[\\d.]+/g)||[]).map(Number);
+        const luminance = values => values.slice(0,3).map(v => {
+          const x=v/255; return x<=.04045 ? x/12.92 : ((x+.055)/1.055)**2.4;
+        }).reduce((sum,v,i)=>sum+v*[.2126,.7152,.0722][i],0);
+        const background = el => {
+          for(let e=el;e;e=e.parentElement) {
+            const c=rgb(getComputedStyle(e).backgroundColor);
+            if(c.length===3 || c[3]===1) return c;
+          }
+          throw Error('Missing opaque background');
+        };
+        return [...document.querySelectorAll('h1,h2,h3,p,a,strong,.eyebrow,.number,.type')]
+          .filter(e=>e.getClientRects().length && !e.classList.contains('skip'))
+          .flatMap(e=>{
+            const c=getComputedStyle(e);
+            const a=luminance(rgb(c.color)), b=luminance(background(e));
+            const ratio=(Math.max(a,b)+.05)/(Math.min(a,b)+.05);
+            const size=parseFloat(c.fontSize), weight=parseInt(c.fontWeight,10);
+            const minimum=size>=24 || (size>=18.66 && weight>=700) ? 3 : 4.5;
+            return ratio+1e-6<minimum ? [{text:e.textContent.slice(0,60),ratio,minimum}] : [];
+          });
+    }""")
+    check(not failures, f"Text contrast failures: {failures}")
+
+
+def verify_page(page, origin, prefix, lang, scheme, width, output, capture):
+    suffix = "ar/" if lang == "ar" else ""
+    url = origin + prefix + suffix
+    response = page.goto(url, wait_until="load")
+    check(response and response.status == 200, f"Page load failed: {url}")
+    check(page.locator("html").get_attribute("lang") == lang, "Wrong language")
+    direction = "rtl" if lang == "ar" else "ltr"
+    check(page.locator("html").get_attribute("dir") == direction, "Wrong direction")
+    check(page.locator("main").count() == 1 and page.locator("h1").count() == 1, "Landmark missing")
+    check(page.locator(".project").count() == 3, "Project card missing")
+    check(page.evaluate("getComputedStyle(document.querySelector('.hero')).direction") == direction, "Computed direction mismatch")
+    check(page.evaluate("""() => [...document.images].every(i=>i.complete && i.naturalWidth>0)"""), "Broken image")
+    selected = "open-press-duotone-inverse.svg" if scheme == "dark" else "open-press-duotone.svg"
+    check(page.evaluate("() => [...document.images].every(i => i.currentSrc.endsWith(" + repr(selected) + "))"), "Wrong theme asset")
+    check_layout(page, width)
+    contrast_checks(page)
+    page.keyboard.press("Tab")
+    check(page.evaluate("document.activeElement.classList.contains('skip')"), "Skip link not first focus")
+    check(page.locator(".skip").bounding_box()["y"] >= 0, "Focused skip link not visible")
+    page.keyboard.press("Enter")
+    check(page.evaluate("document.activeElement.id") == "main", "Skip link did not focus main")
+    page.goto(url, wait_until="load")
+    page.locator(".language").click()
+    other = "en" if lang == "ar" else "ar"
+    check(page.locator("html").get_attribute("lang") == other, "Language navigation failed")
+    check(urlsplit(page.url).path == prefix + ("ar/" if other == "ar" else ""), "Language switch left site prefix")
+    page.locator(".language").click()
+    check(urlsplit(page.url).path == prefix + suffix, "Language return failed")
+    if capture:
+        page.screenshot(path=str(output / f"{lang}-{scheme}-{width}.png"), full_page=True, animations="disabled")
+    if width in (320, 1440):
+        # Enlarged root text approximates a text-size stress test, not browser zoom.
+        page.add_style_tag(content="html {font-size: 200% !important}")
+        check_layout(page, width)
+    print(f"PASS {prefix} {lang} {scheme} {width}px")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--screenshots", type=Path, required=True)
+    parser.add_argument("--chrome-path", help="Optional local Chromium executable")
+    args = parser.parse_args()
+    output = args.screenshots.resolve()
+    output.mkdir(parents=True, exist_ok=False)
+    with tempfile.TemporaryDirectory() as temp:
+        root = Path(temp) / "site"
+        stage_site(root)
+        check({p.relative_to(root).as_posix() for p in root.rglob("*") if p.is_file()}
+              == set(PUBLIC_FILES) | {".nojekyll"}, "Unexpected staged file")
+        # Duplicate the staged site at a project-site prefix, not the source tree.
+        shutil.copytree(root, Path(temp) / "project")
+        shutil.move(Path(temp) / "project", root / "website")
+        server = ThreadingHTTPServer(("127.0.0.1", 0), partial(QuietHandler, directory=root))
+        origin = f"http://127.0.0.1:{server.server_port}"
+        worker = threading.Thread(target=server.serve_forever, daemon=True)
+        worker.start()
+        try:
+            with sync_playwright() as playwright:
+                options = {"executable_path": args.chrome_path} if args.chrome_path else {"channel": "chrome"}
+                browser = playwright.chromium.launch(**options, headless=True)
+                try:
+                    print("Browser:", browser.version)
+                    for prefix in ("/", "/website/"):
+                        for lang in ("en", "ar"):
+                            for scheme in ("light", "dark"):
+                                for width in (320, 390, 768, 1440):
+                                    context = browser.new_context(viewport={"width": width, "height": 900}, color_scheme=scheme)
+                                    errors = []
+                                    def route_request(route):
+                                        if route.request.url.startswith(origin + "/"):
+                                            route.continue_()
+                                        else:
+                                            errors.append("Unexpected external request: " + route.request.url)
+                                            route.abort()
+                                    context.route("**/*", route_request)
+                                    try:
+                                        page = context.new_page()
+                                        page.on("pageerror", lambda error: errors.append(str(error)))
+                                        page.on("response", lambda response: errors.append(f"HTTP {response.status}: {response.url}") if response.status >= 400 else None)
+                                        verify_page(page, origin, prefix, lang, scheme, width, output,
+                                                    prefix == "/" and width in (390, 1440))
+                                        check(not errors, str(errors))
+                                    finally:
+                                        context.close()
+                finally:
+                    browser.close()
+        finally:
+            server.shutdown()
+            server.server_close()
+            worker.join(timeout=5)
+
+
+if __name__ == "__main__":
+    main()

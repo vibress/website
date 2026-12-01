@@ -14,8 +14,38 @@ python3 -m http.server 8000 --bind 127.0.0.1
 Open http://127.0.0.1:8000/ or /ar/. The static site uses relative paths
 for root or subpath hosting. Run `python3 -B tests/test_site.py`.
 
-Browser visual, responsive, keyboard, assistive-technology and actual hosting
-checks remain required before publishing. No Pages deployment, custom domain
+## Browser QA and hosting candidate
+
+CI runs a separate Chromium browser check against the explicit public-file
+bundle at root and /website/ paths: Arabic/English, light/dark, 320/390/768/
+1440px, keyboard skip/navigation, local image loading, text contrast and
+horizontal overflow, plus a 200% root text-size stress test at two widths.
+It retains eight screenshots and a static review bundle if the checks pass.
+The Playwright package is pinned for QA only; its transitive dependencies
+and the runner-provided Chrome version are not production runtime inputs.
+
+Run locally with a disposable environment and installed Chrome:
+
+```sh
+python3 -m venv /tmp/vibress-site-qa
+/tmp/vibress-site-qa/bin/python -m pip install --only-binary=:all: playwright==1.65.2
+/tmp/vibress-site-qa/bin/python -B tests/test_browser.py --screenshots /tmp/vibress-site-screenshots
+python3 -B tests/stage_site.py /tmp/vibress-site-public
+```
+
+Use fresh output paths. An explicit local Chromium executable can be passed
+with --chrome-path. The static bundle includes only seven allowlisted
+public files and .nojekyll. It excludes repository metadata, tests and CI.
+Review the rendered screenshots, actual browser zoom, other browsers,
+screen reader behavior, and final hosting before launch. These automated
+checks are not full WCAG certification.
+
+For deployment, a static host may serve the staged directory. GitHub Pages
+is a proposed option; prefer a reviewed workflow deploying only the staged
+artifact from the protected accepted source, not the full repository root.
+See [GitHub Pages publishing source](https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site).
+No deploy job or Pages write permission is enabled here. The owner must
+select hosting, verify its domain and TLS settings, and approve publication. No Pages deployment, custom domain
 or automatic publishing is configured. Product readiness and release claims
 must follow the source repositories; do not add unverified installer commands.
 
