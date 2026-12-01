@@ -10,7 +10,7 @@
 }
 * { box-sizing: border-box; }
 html { scroll-padding-block-start: 2rem; }
-body { margin: 0; background: var(--paper); color: var(--ink); font-size: 1rem; line-height: 1.7; }
+body { overflow-wrap: anywhere; margin: 0; background: var(--paper); color: var(--ink); font-size: 1rem; line-height: 1.7; }
 a { color: var(--link); text-underline-offset: .2em; }
 a:hover { text-decoration-thickness: 2px; }
 :focus-visible { outline: 3px solid var(--link); outline-offset: 5px; }
@@ -27,8 +27,8 @@ nav a:hover { text-decoration: underline; }
 .hero { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); align-items: center; gap: clamp(2rem,6vw,5rem); padding-block: clamp(3.5rem,10vw,8rem); }
 .eyebrow { color: var(--link); font-weight: 650; font-size: .78rem; letter-spacing: .09em; }
 h1,h2,h3,p { margin-block: 0; }
-h1 { font-size: clamp(2.75rem,7vw,6.25rem); line-height: 1.03; letter-spacing: -.065em; font-weight: 680; max-inline-size: 100%; margin-block: 1.25rem; overflow-wrap: normal; text-wrap: balance; }
-:lang(ar) h1 { letter-spacing: normal; line-height: 1.25; max-inline-size: 100%; overflow-wrap: normal; }
+h1 { font-size: clamp(2.75rem,7vw,6.25rem); line-height: 1.03; letter-spacing: -.065em; font-weight: 680; max-inline-size: 100%; margin-block: 1.25rem; overflow-wrap: anywhere; text-wrap: balance; }
+:lang(ar) h1 { letter-spacing: normal; line-height: 1.25; max-inline-size: 100%; overflow-wrap: anywhere; }
 :lang(ar) .eyebrow { letter-spacing: normal; }
 .intro { color: var(--muted); font-size: clamp(1rem,2vw,1.25rem); max-inline-size: 40rem; }
 .actions { min-inline-size: 0; display: flex; flex-wrap: wrap; gap: .75rem; margin-block-start: 2rem; }
