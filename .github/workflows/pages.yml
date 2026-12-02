@@ -1,0 +1,84 @@
+name: Publish reviewed website
+
+on:
+  workflow_dispatch:
+    inputs:
+      expected_sha:
+        description: Exact owner-approved main commit SHA
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: website-pages
+  cancel-in-progress: false
+
+jobs:
+  admission:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Require owner activation and exact approved revision
+        shell: bash
+        env:
+          ENABLED: ${{ vars.WEBSITE_PUBLISH_ENABLED }}
+          EXPECTED_SHA: ${{ inputs.expected_sha }}
+          APPROVED_SHA: ${{ vars.WEBSITE_APPROVED_SHA }}
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          bash tests/check_publish_admission.sh
+
+  quality:
+    needs: admission
+    uses: ./.github/workflows/ci.yml
+
+  prepare-pages:
+    needs: quality
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Stage public files from the tested revision
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          python3 -B tests/stage_site.py "$RUNNER_TEMP/pages-public"
+      - uses: actions/upload-pages-artifact@7b1f4a764d45c48632c6b24a0339c27f5614fb0b
+        with:
+          path: ${{ runner.temp }}/pages-public
+          retention-days: 1
+
+  deploy:
+    needs: prepare-pages
+    if: github.repository == 'vibress/website' && github.ref == 'refs/heads/main' && vars.WEBSITE_PUBLISH_ENABLED == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Check protected environment revision pin
+        shell: bash
+        env:
+          EXPECTED_SHA: ${{ inputs.expected_sha }}
+          APPROVED_SHA: ${{ vars.WEBSITE_APPROVED_SHA }}
+          ENVIRONMENT_SHA: ${{ vars.WEBSITE_ENVIRONMENT_APPROVED_SHA }}
+          ENABLED: ${{ vars.WEBSITE_PUBLISH_ENABLED }}
+        run: |
+          test "$ENABLED" = true
+          [[ "$ENVIRONMENT_SHA" =~ ^[0-9a-f]{40}$ ]]
+          test "$GITHUB_SHA" = "$EXPECTED_SHA"
+          test "$GITHUB_SHA" = "$APPROVED_SHA"
+          test "$GITHUB_SHA" = "$ENVIRONMENT_SHA"
+      - name: Publish reviewed Pages artifact
+        id: deployment
+        uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e
