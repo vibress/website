@@ -38,7 +38,9 @@ class SiteTests(unittest.TestCase):
                     url = urlsplit(attrs[key])
                     if url.scheme:
                         self.assertEqual(url.scheme, "https")
-                        self.assertEqual(url.hostname, "github.com")
+                        self.assertIn(url.hostname, ("github.com", "vibress.github.io"))
+                        if url.hostname == "vibress.github.io":
+                            self.assertTrue(url.path.startswith("/website/"))
                     elif url.fragment and not url.path:
                         self.assertIn(url.fragment, ids)
                     else:

@@ -5,7 +5,8 @@ import shutil
 
 ROOT = Path(__file__).resolve().parents[1]
 PUBLIC_FILES = (
-    "index.html", "ar/index.html", "assets/site.css", "assets/LICENSE",
+    "index.html", "ar/index.html", "404.html", "robots.txt", "sitemap.xml",
+    "assets/site.css", "assets/LICENSE",
     "assets/open-press-duotone.svg", "assets/open-press-duotone-inverse.svg",
     "assets/open-press-adaptive.svg",
 )
